@@ -37,6 +37,17 @@ No code gets written in Phase 0. Every fare is checked by a person on their own 
 
 All routes are checked one way (from the hub, or the first city listed).
 
+**Who checks what.** There are 4 checkers with 5 routes each. Routes are grouped by region so each person keeps seeing the same operators, which makes matching buses easier. To set real names, edit the checker table on the Routes tab (columns Q–U), and every assigned route updates with it.
+
+| Checker | Routes |
+|---|---|
+| Checker 1 | Hyderabad to Bangalore, Chennai, Vijayawada, Pune, Nagpur |
+| Checker 2 | Pune to Mumbai, Goa, Nagpur, Bangalore · Mumbai–Goa |
+| Checker 3 | Nagpur to Mumbai, Indore, Raipur · Mumbai–Ahmedabad · Delhi–Jaipur |
+| Checker 4 | Bangalore–Chennai · Bangalore–Goa · Chennai–Coimbatore · Delhi–Lucknow · Delhi–Manali |
+
+Each checker does 10 route-date checks in Round 1 (about 3 hours) and 5 in Round 2.
+
 **Travel dates (same for every route):**
 - **Date A: Wed 9 Dec 2026.** Midweek, about one week ahead.
 - **Date B: Fri 18 Dec 2026.** Weekend peak, about two and a half weeks ahead. It is close to the Christmas rush, so expect some fares to be higher.

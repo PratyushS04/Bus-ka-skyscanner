@@ -72,6 +72,21 @@ ROUTES = [
     ("MAA-CBE", "Other major cities", "Chennai", "Coimbatore"),
 ]
 
+# 4 checkers x 5 routes, grouped by region so each person keeps seeing the same operators.
+CHECKERS = [
+    ("Checker 1", "Hyderabad hub: Bangalore, Chennai, Vijayawada, Pune, Nagpur"),
+    ("Checker 2", "Pune hub + Mumbai–Goa"),
+    ("Checker 3", "Nagpur hub + Mumbai–Ahmedabad + Delhi–Jaipur"),
+    ("Checker 4", "South + North: Bangalore–Chennai, Bangalore–Goa, Chennai–Coimbatore, Delhi–Lucknow, Delhi–Manali"),
+]
+ASSIGN = {  # route id -> checker number
+    "HYD-BLR": 1, "HYD-MAA": 1, "HYD-VJA": 1, "HYD-PNQ": 1, "HYD-NAG": 1,
+    "PNQ-BOM": 2, "PNQ-GOI": 2, "PNQ-NAG": 2, "PNQ-BLR": 2, "BOM-GOI": 2,
+    "NAG-BOM": 3, "NAG-IDR": 3, "NAG-RPR": 3, "BOM-AMD": 3, "DEL-JAI": 3,
+    "BLR-MAA": 4, "BLR-GOI": 4, "MAA-CBE": 4, "DEL-LKO": 4, "DEL-MNL": 4,
+}
+assert sorted(ASSIGN) == sorted(r[0] for r in ROUTES)
+
 PLATFORMS = [
     # name, group, must check in Phase 0?
     ("redBus", "MakeMyTrip group", "Yes"),
@@ -97,7 +112,7 @@ SEAT_TYPES = ["Sleeper lower", "Sleeper upper", "Seater window", "Seater aisle",
 # (header, kind, width, note). kind: "in" = typed by checker, "auto" = formula.
 OBS = [
     ("Checked at (IST)", "in", 17, "Date and time you reached the payment page, e.g. 02/12/2026 19:40. In Google Sheets: Ctrl+Alt+Shift+; inserts now."),
-    ("Checker", "in", 11, "Your name."),
+    ("Checker", "in", 11, "Pick your name from the list (names are set in the checker table on the Routes tab)."),
     ("Round", "in", 7, "1 = first pass (week 1), 2 = re-check (week 2). Part of the bus key, so the same bus in two rounds is compared separately."),
     ("Route ID", "in", 10, "Pick from the list (Routes tab)."),
     ("Route", "auto", 24, None),
@@ -291,13 +306,40 @@ for i, (rid, hub, frm, to) in enumerate(ROUTES, start=2):
         put(wr, f"{col}{i}", val)
     put(wr, f"E{i}", DATE_A, font=F_INPUT, fmt="ddd dd-mmm-yy", fill=FILL_INPUT)
     put(wr, f"F{i}", DATE_B, font=F_INPUT, fmt="ddd dd-mmm-yy", fill=FILL_INPUT)
-    for col in "GHIJ":
+    for col in "GIJ":
         put(wr, f"{col}{i}", None, font=F_INPUT, fill=FILL_INPUT)
+    # Checker: points at the name table, so renaming a checker updates all their routes.
+    put(wr, f"H{i}", f"=$R${1 + ASSIGN[rid]}", fill=FILL_INPUT)
     put(wr, f"K{i}", f'=COUNTIF({rng("Route ID")},A{i})', fmt="0")
     put(wr, f"L{i}", f'=COUNTIFS({rng("Route ID")},A{i},{rng("First row of bus")},1)', fmt="0")
     put(wr, f"M{i}", f'=IF(L{i}=0,"–",AVERAGEIFS({rng("Bus gap ₹ (once)")},{rng("Route ID")},A{i},{rng("First row of bus")},1))', fmt=RUPEE)
     put(wr, f"N{i}", f'=IF(L{i}=0,"–",_xlfn.MAXIFS({rng("Bus gap ₹ (once)")},{rng("Route ID")},A{i},{rng("First row of bus")},1))', fmt=RUPEE)
     put(wr, f"O{i}", f'=COUNTIFS({rng("Route ID")},A{i},{rng("Bus gap ₹ (once)")},">="&Summary!$C$7)', fmt="0")
+wr["H1"].comment = Comment("Filled from the checker table on the right (columns Q–U). Rename people there. "
+                           "To move one route to someone else, overwrite this cell with =$R$2, =$R$3, =$R$4 or =$R$5.",
+                           "Phase 0", width=260, height=100)
+
+# checker table: 4 checkers x 5 routes, grouped by region
+for j, (h, kind) in enumerate([("Checker #", "auto"), ("Name (edit here)", "in"), ("Routes", "auto"),
+                               ("Rows entered", "auto"), ("Round 1 routes done", "auto")]):
+    c = wr.cell(row=1, column=17 + j, value=h)
+    c.font = F_HEAD
+    c.fill = FILL_INPUT_HEAD if kind == "in" else FILL_AUTO_HEAD
+    c.alignment = Alignment(wrap_text=True, vertical="center", horizontal="center")
+    c.border = BOX
+for col, w in zip("PQRSTU", (3, 9, 16, 8, 9, 10)):
+    wr.column_dimensions[col].width = w
+for k, (name, area) in enumerate(CHECKERS, start=1):
+    r = 1 + k
+    put(wr, f"Q{r}", k, fmt="0")
+    put(wr, f"R{r}", name, font=F_INPUT, fill=FILL_INPUT)
+    wr[f"R{r}"].comment = Comment(f"Routes: {area}", "Phase 0", width=240, height=60)
+    put(wr, f"S{r}", f"=COUNTIF($H$2:$H$21,R{r})", fmt="0")
+    put(wr, f"T{r}", f'=IF(R{r}="",0,COUNTIF({rng("Checker")},R{r}))', fmt="0")
+    put(wr, f"U{r}", f'=COUNTIFS($H$2:$H$21,R{r},$I$2:$I$21,"Y")', fmt="0")
+put(wr, "Q7", "Each checker does both dates for their 5 routes in Round 1 (10 route-date checks, about 3 hours) "
+    "and Date B again in Round 2 (5 checks).", font=F_NOTE)
+
 wr.freeze_panes = "B2"
 yn = DataValidation(type="list", formula1='"Y,N"', allow_blank=True)
 wr.add_data_validation(yn)
@@ -365,6 +407,11 @@ def dv_list(formula, header, error):
 
 
 dv_list("Routes!$A$2:$A$21", "Route ID", "Use a Route ID from the Routes tab.")
+dv_chk = DataValidation(type="list", formula1="Routes!$R$2:$R$5", allow_blank=True, showErrorMessage=True,
+                        errorStyle="warning", errorTitle="Unknown checker",
+                        error="Pick a name from the checker table on the Routes tab so your rows are counted.")
+wo.add_data_validation(dv_chk)
+dv_chk.add(f"{COL['Checker']}{FIRST}:{COL['Checker']}{LAST}")
 dv_list(f"Platforms!$A$2:$A${len(PLATFORMS)+1}", "Platform", "Use a platform from the Platforms tab (or 'Other').")
 dv_list(f"Platforms!$E$2:$E${len(BUS_TYPES)+1}", "Bus type", "Use a bus type from the list.")
 dv_list(f"Platforms!$F$2:$F${len(SEAT_TYPES)+1}", "Seat type", "Use a seat type from the list.")
