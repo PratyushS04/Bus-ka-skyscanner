@@ -43,7 +43,7 @@ Per bus (added 7 Dec 2026):
 
 | App | Book link | Seat map (loaded when you tap "Show seater / sleeper prices") |
 |---|---|---|
-| redBus | search link + `&opId={operatorId}`: redBus shows only that operator's buses. redBus keeps the seat view in page state, so there's no link to one bus's seats. | `POST /rpw/api/connectingSeatLayout`, body `{legs:[{doj, fromCity, toCity, opId, routeId, ...}]}`. Each seat has `fares.seatType` (SEATER/SLEEPER), `fares.amount` and `IsAvailable`. |
+| redBus | search link + `&opId={operatorId}&routeId={routeId}`: opens that bus's seat selection directly. | `POST /rpw/api/connectingSeatLayout`, body `{legs:[{doj, fromCity, toCity, opId, routeId, ...}]}`. Each seat has `fares.seatType` (SEATER/SLEEPER), `fares.amount` and `IsAvailable`. |
 | AbhiBus | search link + `?serviceKey={serviceId}`: opens that bus's seat picker directly. | `POST /seatlayout/v1/getSeatLayout`, body `{serviceId, prd, version}`. Seat type comes from the layout hash (`1L4S...` = 1 berth then 4 seats; `18U` = 18 upper berths), in the same order as `seats.{deck}`. |
 
 The search result also gives AbhiBus's cheapest fare per seat type (`splitFares`), shown as

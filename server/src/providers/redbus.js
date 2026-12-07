@@ -54,12 +54,13 @@ export function publicDiscount(inv, base) {
   return best;
 }
 
-// redBus has no link to one bus's seat page (the seat view lives in page state), but its search
-// page reads ?opId= and shows only that operator's buses, usually just this one or two.
+// redBus's search page reads &opId=&routeId= and opens that bus's seat selection directly
+// (checked live 7 Dec 2026). opId alone would filter to the operator's buses.
 export function busBookUrl(searchUrl, inv) {
   if (!searchUrl || !inv.operatorId) return searchUrl;
   const u = new URL(searchUrl);
   u.searchParams.set('opId', inv.operatorId);
+  if (inv.routeId) u.searchParams.set('routeId', inv.routeId);
   return u.toString();
 }
 
@@ -89,7 +90,7 @@ export function parseInventory(inv, searchUrl, { rtc = false } = {}) {
     discountLabel: label,
     price: finalPrice({ base, discount: amount, ac }),
     bookUrl: busBookUrl(searchUrl, inv),
-    bookHint: 'Opens redBus showing only this operator\'s buses. Tap View seats on yours.',
+    bookHint: 'Opens this bus\'s seat selection on redBus.',
     // What /api/seats needs to load this bus's seat map.
     seatQuery: inv.operatorId && inv.routeId ? { provider: 'redbus', opId: inv.operatorId, routeId: inv.routeId } : null,
   };

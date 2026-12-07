@@ -121,7 +121,8 @@ test('book links point at the bus itself', async () => {
   const rb = new URL(vsr.offers.find((o) => o.provider === 'redbus').bookUrl);
   assert.equal(rb.origin + rb.pathname, 'https://www.redbus.in/search');
   assert.equal(rb.searchParams.get('fromCityId'), '124');
-  assert.equal(rb.searchParams.get('opId'), '26626'); // only this operator's buses
+  assert.equal(rb.searchParams.get('opId'), '26626');
+  assert.equal(rb.searchParams.get('routeId'), '55758129'); // opens this bus's seat selection
   assert.equal(rb.searchParams.get('utm_source'), 'buskaskyscanner');
   const ab = new URL(vsr.offers.find((o) => o.provider === 'abhibus').bookUrl);
   assert.equal(ab.pathname, '/bus_search/Hyderabad/3/Bangalore/7/20-12-2026/O');
