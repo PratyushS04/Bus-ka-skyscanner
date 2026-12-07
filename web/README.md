@@ -1,6 +1,12 @@
-# Web: deep-link MVP
+# Web: search page
 
-Pick a from city, a to city and a date. You get one button per bus app (redBus, AbhiBus, IntrCity, zingbus, VRL), and each opens that app's search for the route and date. No fares are fetched and nobody logs in anywhere.
+Pick a from city, a to city and a date, then **Search buses**. You get one list of buses with live
+fares from redBus and AbhiBus, matched across both apps and sorted by final price, with a "Book"
+button per app. The fares come from the local server in [`server/`](../server/README.md)
+(learning prototype; read its warning). IntrCity, zingbus and VRL still get an "Open in…" button
+each, since we don't fetch their fares yet. Nobody logs in anywhere.
+
+![Hyderabad to Bangalore, 20 Dec 2026](../docs/live-fares-screenshot.png)
 
 Every link is a verified Android App Link (see [`docs/re/bus-apps.md`](../docs/re/bus-apps.md) on the research branch), so on a phone with the app installed it opens the app, and otherwise the app's website. Every link carries `utm_source=buskaskyscanner&utm_medium=referral&utm_campaign=deeplink_mvp` so partners can credit bookings to us.
 
@@ -10,9 +16,12 @@ Plain HTML and JavaScript modules, no build step and no dependencies. It can be 
 
 ```sh
 cd web
-npm start        # serves on http://localhost:8080
+npm start        # starts ../server: page + fare API on http://127.0.0.1:8080
 npm test         # link-format tests (Node 20+)
 ```
+
+Opened without the server (e.g. as static files), the page still shows the app buttons and says
+it couldn't load fares.
 
 ## Link formats (checked on the live websites, 7 Dec 2026)
 
@@ -40,6 +49,7 @@ VRL's website has no way to put the date in a link: its route page always opens 
 
 To add a city, add a row and run `npm test`.
 
-## Adding live fares later
+## Live fares
 
-Each app is one file in [`src/providers/`](src/providers/) with a `searchUrl(from, to, date)` function. A provider can later gain an `async fetchFares(...)` that returns rows with base fare, GST, fee, coupon and total, and the UI can show prices next to the buttons. Where the fares come from (partner APIs or otherwise) is still the post-Phase-0 terms review.
+Fetching happens in [`server/src/providers/`](../server/src/providers/), one file per app; the
+links here are reused as each app's "Book" button.

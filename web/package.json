@@ -2,9 +2,9 @@
   "name": "bus-ka-skyscanner-web",
   "private": true,
   "type": "module",
-  "description": "Deep-link MVP: pick a route and date, open that search in each bus app",
+  "description": "Search page: live fares from redBus and AbhiBus in one list, plus deep links to each bus app",
   "scripts": {
     "test": "node --test test/*.test.js",
-    "start": "python3 -m http.server 8080"
+    "start": "node ../server/src/server.js"
   }
 }

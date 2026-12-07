@@ -1,0 +1,11 @@
+{
+  "name": "bus-ka-skyscanner-server",
+  "private": true,
+  "type": "module",
+  "description": "Learning prototype: fetch live bus fares from redBus and AbhiBus, compare them in one list",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js"
+  }
+}

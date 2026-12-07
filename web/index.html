@@ -9,16 +9,38 @@
   <body>
     <main>
       <h1>Bus ka Skyscanner</h1>
-      <p class="sub">Pick a route and date, then open the same search in each bus app.</p>
+      <p class="sub">One search, live fares from redBus and AbhiBus, cheapest final price first.</p>
       <form id="search">
         <label>From <select id="from" required></select></label>
         <button type="button" id="swap" aria-label="Swap from and to">⇅</button>
         <label>To <select id="to" required></select></label>
         <label>Date <input type="date" id="date" required /></label>
+        <button type="submit" id="go" class="primary">Search buses</button>
       </form>
       <p id="error" role="alert"></p>
-      <ul id="results"></ul>
-      <p class="note">Each button opens the app if it's installed, or its website if not. We don't fetch fares or ask you to log in.</p>
+      <div id="status" aria-live="polite"></div>
+      <div id="controls" hidden>
+        <label class="inline"><input type="checkbox" id="acOnly" /> AC only</label>
+        <label class="inline"><input type="checkbox" id="sleeperOnly" /> Sleeper only</label>
+        <label class="inline"><input type="checkbox" id="bothOnly" /> On both apps</label>
+        <label class="inline">Sort
+          <select id="sort">
+            <option value="price">Cheapest</option>
+            <option value="departure">Departure</option>
+            <option value="saving">Biggest saving</option>
+          </select>
+        </label>
+      </div>
+      <ol id="buses"></ol>
+      <section id="others">
+        <h2>Also check</h2>
+        <ul id="results"></ul>
+      </section>
+      <p class="note">
+        Final price = fare − offers the app gives without login + 5% GST on AC buses + convenience fee.
+        Items marked ≈ are estimates; the app's checkout has the exact figure. "Book" opens the app on this
+        route and date. We never ask you to log in.
+      </p>
     </main>
     <script type="module" src="src/app.js"></script>
   </body>
