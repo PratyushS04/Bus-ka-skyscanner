@@ -43,6 +43,10 @@ test('operator names match across apps', () => {
   // spelling variants seen live on 7 Dec 2026
   assert.ok(sameOperator('Gurukripa Travels', 'Gurukrupa Travels.'));
   assert.ok(sameOperator('GEE PEE TRAVELS', 'Geepee Travels'));
+  assert.ok(sameOperator('FRESHBUS', 'Fresh Bus Electric'));
+  assert.ok(sameOperator('BSR Tours And Travels', 'BSR Travels Grand'));
+  assert.ok(sameOperator('Tanaaz Travel & Cargo', 'Tanaaz Travel Agency'));
+  assert.ok(sameOperator('S B Travels', 'SB Travels and Cargo'));
   // ...but short or clearly different names don't match
   assert.ok(!sameOperator('KBN Travels', 'KPN Travels'));
   assert.ok(!sameOperator('Sri Krishna Travels', 'Sri Krishnaveni Travels'));

@@ -14,6 +14,10 @@ export const MAX_FARE_RATIO = 1.3;
 const NOISE = new Set([
   'travels', 'travel', 'tours', 'tour', 'and', 'pvt', 'ltd', 'private', 'limited',
   'bus', 'buses', 'the', 'transport', 'transports', 'roadways', 'co', 'company',
+  // extra words one app adds (seen live 7 Dec 2026): "SB Travels and Cargo" = "S B Travels",
+  // "BSR Travels Grand" = "BSR Tours And Travels", "Fresh Bus Electric" = "FRESHBUS",
+  // "Tanaaz Travel Agency" = "Tanaaz Travel & Cargo"
+  'cargo', 'agency', 'electric', 'grand', 'llp', 'india',
 ]);
 
 function operatorWords(name) {
@@ -22,7 +26,8 @@ function operatorWords(name) {
     .replace(/&/g, ' and ')
     .replace(/\(.*?\)/g, ' ')
     .split(/[^a-z0-9]+/)
-    .filter((w) => w && !NOISE.has(w));
+    .filter((w) => w && !NOISE.has(w))
+    .map((w) => (w.length > 5 ? w.replace(/bus$/, '') : w)); // "freshbus" -> "fresh"
 }
 
 export function normalizeOperator(name) {
