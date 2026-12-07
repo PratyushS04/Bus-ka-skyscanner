@@ -1,0 +1,17 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #f6f7f9; color: #1d1d1f; }
+main { max-width: 480px; margin: 0 auto; padding: 24px 16px; }
+h1 { margin: 0 0 4px; font-size: 1.5rem; }
+.sub, .note { color: #555; font-size: 0.9rem; }
+form { display: grid; gap: 12px; margin: 20px 0 8px; background: #fff; padding: 16px; border-radius: 12px; box-shadow: 0 1px 3px #0001; }
+label { display: grid; gap: 4px; font-size: 0.85rem; color: #555; }
+select, input { font: inherit; padding: 10px; border: 1px solid #ccc; border-radius: 8px; background: #fff; color: #1d1d1f; }
+#swap { justify-self: end; margin: -6px 0; font-size: 1.1rem; border: 1px solid #ccc; background: #fff; border-radius: 50%; width: 36px; height: 36px; cursor: pointer; }
+#error { color: #b00020; min-height: 1.2em; margin: 0; }
+#results { list-style: none; padding: 0; display: grid; gap: 10px; }
+.btn { display: block; padding: 14px 16px; border-radius: 10px; text-decoration: none; font-weight: 600; color: #fff; text-align: center; }
+.btn.disabled { background: #e3e3e6; color: #777; font-weight: 500; }
+.provider-redbus a { background: #d84e55; }
+.provider-abhibus a { background: #e8532b; }
+.provider-intrcity a { background: #2b3a8c; }
+.provider-zingbus a { background: #1c9c5b; }

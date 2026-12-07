@@ -11,6 +11,8 @@ An Android app that compares intercity bus fares across Indian booking apps (red
 | 0 | Measure the price gap by hand on 20 routes | Gate 1: is the gap big enough? (14 Dec 2026) |
 | 1+ | MVP: one search, matched buses, true final price, deep link | Decided after Gate 1 |
 
+**Deep-link prototype:** [`web/`](web/README.md) has a no-fares search page: pick a route and date, get one button per app (redBus, AbhiBus, IntrCity, zingbus) that opens that search.
+
 ## Decisions so far (1 Dec 2026)
 
 - It's a business, not a side project.
