@@ -40,6 +40,12 @@ test('operator names match across apps', () => {
   assert.ok(sameOperator('KSRTC (Karnataka)', 'KSRTC'));
   assert.ok(!sameOperator('LVP Travels', 'VSR Tours & Travels'));
   assert.equal(normalizeOperator('GR TRANS (GRT)'), 'grtrans');
+  // spelling variants seen live on 7 Dec 2026
+  assert.ok(sameOperator('Gurukripa Travels', 'Gurukrupa Travels.'));
+  assert.ok(sameOperator('GEE PEE TRAVELS', 'Geepee Travels'));
+  // ...but short or clearly different names don't match
+  assert.ok(!sameOperator('KBN Travels', 'KPN Travels'));
+  assert.ok(!sameOperator('Sri Krishna Travels', 'Sri Krishnaveni Travels'));
 });
 
 test('redBus request uses the website search call, with no cookies', async () => {

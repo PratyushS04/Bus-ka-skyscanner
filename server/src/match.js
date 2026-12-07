@@ -16,14 +16,34 @@ const NOISE = new Set([
   'bus', 'buses', 'the', 'transport', 'transports', 'roadways', 'co', 'company',
 ]);
 
-export function normalizeOperator(name) {
+function operatorWords(name) {
   return String(name ?? '')
     .toLowerCase()
     .replace(/&/g, ' and ')
     .replace(/\(.*?\)/g, ' ')
     .split(/[^a-z0-9]+/)
-    .filter((w) => w && !NOISE.has(w))
-    .join('');
+    .filter((w) => w && !NOISE.has(w));
+}
+
+export function normalizeOperator(name) {
+  return operatorWords(name).join('');
+}
+
+// Edit distance, capped: we only care whether it's 0, 1, 2 or "more".
+export function editDistance(a, b, cap = 3) {
+  if (Math.abs(a.length - b.length) >= cap) return cap;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let rowMin = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      rowMin = Math.min(rowMin, cur[j]);
+    }
+    if (rowMin >= cap) return cap;
+    prev = cur;
+  }
+  return Math.min(prev[b.length], cap);
 }
 
 export function sameOperator(a, b) {
@@ -31,8 +51,16 @@ export function sameOperator(a, b) {
   const y = normalizeOperator(b);
   if (!x || !y) return false;
   if (x === y) return true;
-  const [short, long] = x.length <= y.length ? [x, y] : [y, x];
-  return short.length >= 4 && long.startsWith(short);
+  // Whole-word prefix: "KSRTC" = "KSRTC Karnataka", but "Sri Krishna" != "Sri Krishnaveni".
+  const [wa, wb] = [operatorWords(a), operatorWords(b)];
+  const [ws, wl] = wa.length <= wb.length ? [wa, wb] : [wb, wa];
+  if (ws.join('').length >= 4 && ws.every((w, i) => wl[i] === w)) return true;
+  const short = x.length <= y.length ? x : y;
+  // Spelling variants between apps, e.g. "Gurukripa Travels" vs "Gurukrupa Travels.",
+  // "SBM TRAANSPORT" vs "SBM Transport": allow 1 typo from 6 letters, 2 from 10. Time, AC,
+  // sleeper and fare still have to agree before two buses are paired.
+  const allowed = short.length >= 10 ? 2 : short.length >= 6 ? 1 : 0;
+  return allowed > 0 && editDistance(x, y) <= allowed;
 }
 
 // Group buses from all providers. Returns [{ operator, busType, departure, ..., offers: [bus, ...] }]
