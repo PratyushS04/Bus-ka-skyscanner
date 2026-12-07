@@ -1,0 +1,52 @@
+// Polite outbound HTTP for the fare fetchers.
+//
+// - One normal desktop browser user agent, no rotation, no cookies, no logins.
+// - At most one request at a time per host, spaced MIN_GAP_MS apart.
+// - A timeout on every request.
+// This is a learning prototype that calls private website endpoints. Keep traffic tiny.
+
+export const USER_AGENT =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+export const MIN_GAP_MS = 1000;
+const TIMEOUT_MS = 15000;
+
+const queues = new Map(); // host -> promise of the last request's end time
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+// Serialise requests per host with a gap between them.
+async function throttled(host, fn) {
+  const prev = queues.get(host) ?? Promise.resolve(0);
+  let release;
+  const mine = new Promise((r) => (release = r));
+  queues.set(host, prev.then(() => mine));
+  const lastEnd = await prev;
+  const wait = lastEnd + MIN_GAP_MS - Date.now();
+  if (wait > 0) await sleep(wait);
+  try {
+    return await fn();
+  } finally {
+    release(Date.now());
+  }
+}
+
+export async function postJson(url, body, headers = {}, { fetchImpl = fetch } = {}) {
+  const host = new URL(url).host;
+  return throttled(host, async () => {
+    const res = await fetchImpl(url, {
+      method: 'POST',
+      headers: {
+        'user-agent': USER_AGENT,
+        accept: 'application/json',
+        'content-type': 'application/json',
+        ...headers,
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!res.ok) throw new Error(`${host} answered HTTP ${res.status}`);
+    return res.json();
+  });
+}
