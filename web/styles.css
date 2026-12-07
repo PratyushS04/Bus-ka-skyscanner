@@ -15,3 +15,5 @@ select, input { font: inherit; padding: 10px; border: 1px solid #ccc; border-rad
 .provider-abhibus a { background: #e8532b; }
 .provider-intrcity a { background: #2b3a8c; }
 .provider-zingbus a { background: #1c9c5b; }
+.provider small { display: block; text-align: center; color: #666; font-size: 0.8rem; margin-top: 4px; }
+.provider-vrl a { background: #1f1f1f; color: #ffd400; }

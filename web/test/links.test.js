@@ -37,6 +37,14 @@ test('zingbus search link', () => {
   );
 });
 
+test('VRL route link (no date: VRL\'s site has no date param)', () => {
+  assert.equal(
+    link('vrl', 'hyderabad', 'bangalore'),
+    `https://www.vrlbus.in/vrl-bus-from-hyderabad-to-bangalore?${UTM}`,
+  );
+  assert.equal(link('vrl', 'delhi', 'manali'), null);
+});
+
 test('single-digit days and months are padded where the app expects it', () => {
   const d = parseIsoDate('2027-01-05');
   assert.match(link('redbus', 'pune', 'goa', d), /doj=05-Jan-2027/);
@@ -65,7 +73,7 @@ test('city table is well-formed', () => {
     assert.match(c.slug, /^[a-z-]+$/);
     assert.ok(Number.isInteger(c.redbus.id) && Number.isInteger(c.abhibus.id), c.slug);
   }
-  assert.ok(PROVIDERS.length >= 4);
+  assert.ok(PROVIDERS.length >= 5);
 });
 
 test('bad dates are rejected', () => {

@@ -67,6 +67,11 @@ function render() {
       a.className = 'btn';
       a.textContent = `Open in ${provider.name}`;
       li.append(a);
+      if (provider.dateInLink === false) {
+        const note = document.createElement('small');
+        note.textContent = 'Opens the route. Pick your date on VRL.';
+        li.append(note);
+      }
     } else {
       const span = document.createElement('span');
       span.className = 'btn disabled';
