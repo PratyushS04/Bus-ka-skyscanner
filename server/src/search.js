@@ -2,8 +2,8 @@ import { findCity } from '../../web/src/cities.js';
 import { parseIsoDate } from '../../web/src/links.js';
 import { createCache } from './cache.js';
 import { matchBuses } from './match.js';
-import { fetchRedbus } from './providers/redbus.js';
-import { fetchAbhibus } from './providers/abhibus.js';
+import { fetchRedbus, fetchRedbusSeats } from './providers/redbus.js';
+import { fetchAbhibus, fetchAbhibusSeats } from './providers/abhibus.js';
 
 export const FARE_PROVIDERS = [
   { id: 'redbus', name: 'redBus', fetch: fetchRedbus },
@@ -53,5 +53,40 @@ export function createSearch({ providers = FARE_PROVIDERS, cache = createCache()
       matched: buses.filter((b) => b.offers.length > 1).length,
       buses,
     };
+  };
+}
+
+// Seat prices by type for one bus on one app. Query comes from an offer's seatQuery plus the
+// search's from/to/date. IDs must be plain numbers: nothing else is passed upstream.
+export function createSeats({ cache = createCache({ ttlMs: 2 * 60 * 1000 }), post } = {}) {
+  const opts = post ? { post } : {};
+  const num = (v) => {
+    if (!/^\d{1,15}$/.test(String(v ?? ''))) throw new BadRequest('Bad bus id');
+    return String(v);
+  };
+  return async function seats(q) {
+    if (q.provider === 'abhibus') {
+      const serviceId = num(q.serviceId);
+      const { value } = await cache.get(`abhibus|${serviceId}`, () => fetchAbhibusSeats({ serviceId }, opts));
+      return { provider: 'abhibus', seats: value };
+    }
+    if (q.provider === 'redbus') {
+      const from = findCity(q.from);
+      const to = findCity(q.to);
+      if (!from?.redbus || !to?.redbus) throw new BadRequest('Unknown city');
+      let date;
+      try {
+        date = parseIsoDate(q.date);
+      } catch {
+        throw new BadRequest('Bad date, use yyyy-MM-dd');
+      }
+      const opId = num(q.opId);
+      const routeId = num(q.routeId);
+      const { value } = await cache.get(`redbus|${routeId}|${q.date}`, () =>
+        fetchRedbusSeats(from, to, date, { opId, routeId }, opts),
+      );
+      return { provider: 'redbus', seats: value };
+    }
+    throw new BadRequest('Unknown provider');
   };
 }

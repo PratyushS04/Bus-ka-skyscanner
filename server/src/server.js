@@ -6,13 +6,13 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BadRequest, createSearch } from './search.js';
+import { BadRequest, createSearch, createSeats } from './search.js';
 
 const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../web');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };
 
-// A few searches per minute per visitor is plenty; this keeps upstream traffic low too.
-const LIMIT_PER_MIN = 20;
+// Per visitor, per minute. Upstream traffic is further limited by caching and throttling.
+const LIMIT_PER_MIN = 40; // searches plus seat-map taps
 const hits = new Map();
 function allowed(ip) {
   const now = Date.now();
@@ -27,7 +27,7 @@ function send(res, code, body, type = 'application/json') {
   res.end(type === 'application/json' ? JSON.stringify(body) : body);
 }
 
-export function createServer({ search = createSearch() } = {}) {
+export function createServer({ search = createSearch(), seats = createSeats() } = {}) {
   return http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     try {
@@ -35,6 +35,15 @@ export function createServer({ search = createSearch() } = {}) {
         if (!allowed(req.socket.remoteAddress)) return send(res, 429, { error: 'Too many searches, wait a minute' });
         const q = Object.fromEntries(url.searchParams);
         return send(res, 200, await search(q));
+      }
+      if (url.pathname === '/api/seats') {
+        if (!allowed(req.socket.remoteAddress)) return send(res, 429, { error: 'Too many requests, wait a minute' });
+        try {
+          return send(res, 200, await seats(Object.fromEntries(url.searchParams)));
+        } catch (err) {
+          if (err instanceof BadRequest) throw err;
+          return send(res, 502, { error: String(err.message ?? err) });
+        }
       }
       if (url.pathname === '/api/health') return send(res, 200, { ok: true });
 

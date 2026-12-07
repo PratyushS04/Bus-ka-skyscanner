@@ -39,6 +39,17 @@ are often refused by these sites.
 | redBus | `POST https://www.redbus.in/rpw/api/searchResults?fromCity={id}&toCity={id}&DOJ={dd-MMM-yyyy}&limit=100&offset={n}&groupId=0&...` with body `{}` | 100 buses per page; we read at most 3 pages. State buses (KSRTC, TGSRTC...) come back as "groups"; each is one more call with `groupId={operatorId}` (at most 4). |
 | AbhiBus | `POST https://www.abhibus.com/buslist/v3/services`, header `x-app-name: nextgenweb`, body `{source, sourceid, destination, destinationid, jdate: yyyy-MM-dd, prd: 'mobile', version: '118', ...}` | One call returns every bus for the day. |
 
+Per bus (added 7 Dec 2026):
+
+| App | Book link | Seat map (loaded when you tap "Show seater / sleeper prices") |
+|---|---|---|
+| redBus | search link + `&opId={operatorId}`: redBus shows only that operator's buses. redBus keeps the seat view in page state, so there's no link to one bus's seats. | `POST /rpw/api/connectingSeatLayout`, body `{legs:[{doj, fromCity, toCity, opId, routeId, ...}]}`. Each seat has `fares.seatType` (SEATER/SLEEPER), `fares.amount` and `IsAvailable`. |
+| AbhiBus | search link + `?serviceKey={serviceId}`: opens that bus's seat picker directly. | `POST /seatlayout/v1/getSeatLayout`, body `{serviceId, prd, version}`. Seat type comes from the layout hash (`1L4S...` = 1 berth then 4 seats; `18U` = 18 upper berths), in the same order as `seats.{deck}`. |
+
+The search result also gives AbhiBus's cheapest fare per seat type (`splitFares`), shown as
+"Seater from ₹X · Sleeper from ₹Y" with no extra call. On a CMR Express seater/sleeper bus both
+apps listed the same seat fares (seats ₹990 to ₹1,090, berths ₹1,500 to ₹1,850).
+
 The teardown in `docs/re/` only had these names roughly (redBus's paths are built at runtime in
 the app); the shapes above were read off the websites' network traffic.
 
@@ -48,7 +59,8 @@ the app); the shapes above were read off the websites' network traffic.
   route at the same moment share one fetch.
 - **Throttle:** one request at a time per site, at least 1 second apart. A search is about 4 to 6
   redBus calls and 1 AbhiBus call, only when the cache is empty.
-- **Rate limit:** 20 searches a minute per visitor.
+- **Rate limit:** 40 requests a minute per visitor (searches plus seat-map taps). Seat maps are
+  cached 2 minutes and fetched only when you tap a bus.
 - One ordinary desktop browser user agent. No cookies.
 
 ## Final price
@@ -97,8 +109,7 @@ between the apps (for example "GR TRANS (GRT)" vs "GRT Trans", or November Trave
 
 ## Next steps
 
-1. Exact checkout price for the bus you tap (AbhiBus `seatlayout/v1/getSeatLayout` has per-seat
-   GST and fees), fetched only on tap.
+1. Exact checkout price per seat type (the seat maps above already carry per-seat GST on AbhiBus).
 2. Best public coupon code per app.
 3. More apps: IntrCity, zingbus, and ITS/Bitla operator sites (VRL and others).
 4. Save every fetched fare (the "save from day 1" decision), which would also feed the Phase 0

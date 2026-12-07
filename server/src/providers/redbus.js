@@ -11,8 +11,10 @@ import { fmt } from '../../../web/src/links.js';
 import redbusLinks from '../../../web/src/providers/redbus.js';
 import { finalPrice } from '../price.js';
 import { localFromSpace, minutesBetween } from '../time.js';
+import { summarizeSeats } from '../seats.js';
 
 const BASE = 'https://www.redbus.in/rpw/api/searchResults';
+const SEAT_LAYOUT = 'https://www.redbus.in/rpw/api/connectingSeatLayout';
 const PAGE = 100;
 const MAX_PAGES = 3; // up to 300 private buses
 const MAX_GROUPS = 4; // state transport groups
@@ -52,7 +54,16 @@ export function publicDiscount(inv, base) {
   return best;
 }
 
-export function parseInventory(inv, bookUrl, { rtc = false } = {}) {
+// redBus has no link to one bus's seat page (the seat view lives in page state), but its search
+// page reads ?opId= and shows only that operator's buses, usually just this one or two.
+export function busBookUrl(searchUrl, inv) {
+  if (!searchUrl || !inv.operatorId) return searchUrl;
+  const u = new URL(searchUrl);
+  u.searchParams.set('opId', inv.operatorId);
+  return u.toString();
+}
+
+export function parseInventory(inv, searchUrl, { rtc = false } = {}) {
   const fares = (inv.fareList ?? []).filter((f) => Number.isFinite(f) && f > 0);
   if (!fares.length) return null;
   const base = Math.round(Math.min(...fares));
@@ -77,7 +88,10 @@ export function parseInventory(inv, bookUrl, { rtc = false } = {}) {
     rtc,
     discountLabel: label,
     price: finalPrice({ base, discount: amount, ac }),
-    bookUrl,
+    bookUrl: busBookUrl(searchUrl, inv),
+    bookHint: 'Opens redBus showing only this operator\'s buses. Tap View seats on yours.',
+    // What /api/seats needs to load this bus's seat map.
+    seatQuery: inv.operatorId && inv.routeId ? { provider: 'redbus', opId: inv.operatorId, routeId: inv.routeId } : null,
   };
 }
 
@@ -115,4 +129,52 @@ export async function fetchRedbus(from, to, date, { post = postJson } = {}) {
     buses.push(bus);
   }
   return { buses };
+}
+
+// Seat map for one bus: POST connectingSeatLayout, the call redbus.in makes on "View seats".
+export function parseRedbusSeats(res) {
+  const list = res?.services?.[0]?.seatlist ?? [];
+  return list
+    .map((s) => ({
+      id: s.Id,
+      type: /sleep/i.test(s.fares?.seatType ?? '') ? 'sleeper' : 'seater',
+      fare: Number(s.fares?.amount) || 0,
+      available: s.IsAvailable === true,
+    }))
+    .filter((s) => s.fare > 0);
+}
+
+export async function fetchRedbusSeats(from, to, date, { opId, routeId }, { post = postJson } = {}) {
+  const body = {
+    isCached: false,
+    bT: 1,
+    isRedDealApplicable: false,
+    isExactMatch: false,
+    isReturn: false,
+    isRO: 0,
+    legs: [
+      {
+        leg: 1,
+        doj: fmt.iso(date),
+        fromCity: from.redbus.id,
+        toCity: to.redbus.id,
+        opId: Number(opId),
+        routeId: Number(routeId),
+        specialQuota: 'NORMAL',
+        bpId: 0,
+        dpId: 0,
+        oBoId: 0,
+        oRouteId: 0,
+        catCard: false,
+        isMerge: false,
+        isShortRoute: false,
+        isSingleLady: false,
+        isbd: false,
+      },
+    ],
+  };
+  const res = await post(SEAT_LAYOUT, body);
+  const seats = parseRedbusSeats(res);
+  if (!seats.length) throw new Error('redBus returned no seat map for this bus');
+  return summarizeSeats(seats);
 }

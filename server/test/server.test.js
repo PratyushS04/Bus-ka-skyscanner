@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createSearch } from '../src/search.js';
+import { createSearch, createSeats } from '../src/search.js';
 import { createCache } from '../src/cache.js';
 import { normalizeOperator, sameOperator } from '../src/match.js';
 import { finalPrice } from '../src/price.js';
@@ -114,12 +114,76 @@ test('same bus on both apps is merged and priced', async () => {
   assert.equal(r.matched, 4);
 });
 
-test('book links reuse the deep links', async () => {
+test('book links point at the bus itself', async () => {
   const { post } = fakePost();
   const r = await createSearch({ post })(q);
   const vsr = r.buses.find((b) => /VSR/.test(b.operator));
-  assert.match(vsr.offers.find((o) => o.provider === 'redbus').bookUrl, /^https:\/\/www\.redbus\.in\/search\?fromCityId=124/);
-  assert.match(vsr.offers.find((o) => o.provider === 'abhibus').bookUrl, /^https:\/\/www\.abhibus\.com\/bus_search\/Hyderabad\/3\/Bangalore\/7\/20-12-2026\/O/);
+  const rb = new URL(vsr.offers.find((o) => o.provider === 'redbus').bookUrl);
+  assert.equal(rb.origin + rb.pathname, 'https://www.redbus.in/search');
+  assert.equal(rb.searchParams.get('fromCityId'), '124');
+  assert.equal(rb.searchParams.get('opId'), '26626'); // only this operator's buses
+  assert.equal(rb.searchParams.get('utm_source'), 'buskaskyscanner');
+  const ab = new URL(vsr.offers.find((o) => o.provider === 'abhibus').bookUrl);
+  assert.equal(ab.pathname, '/bus_search/Hyderabad/3/Bangalore/7/20-12-2026/O');
+  assert.equal(ab.searchParams.get('serviceKey'), '4911677733'); // opens this bus's seat picker
+  assert.equal(ab.searchParams.get('utm_source'), 'buskaskyscanner');
+});
+
+test('search results carry seat-type "from" prices and seat-map queries', async () => {
+  const { post } = fakePost();
+  const r = await createSearch({ post })(q);
+  const tg = r.buses.find((b) => /TGSRTC/.test(b.operator)).offers[0];
+  assert.deepEqual(tg.typeFrom, { seater: 1260, sleeper: 1638 });
+  const acls = r.buses.find((b) => /ACLS/.test(b.operator));
+  assert.deepEqual(acls.offers.find((o) => o.provider === 'abhibus').typeFrom, { sleeper: 1889 });
+  assert.deepEqual(acls.offers.find((o) => o.provider === 'abhibus').seatQuery, { provider: 'abhibus', serviceId: 5095715140 });
+  assert.deepEqual(acls.offers.find((o) => o.provider === 'redbus').seatQuery, { provider: 'redbus', opId: 27518, routeId: 55263552 });
+});
+
+// Same CMR Express seater/sleeper bus (20 Dec 2026, 21:55) on both apps; seat fares agree.
+const CMR_SEATS = {
+  seater: { min: 990, max: 1090 },
+  sleeper: { min: 1500, max: 1850 },
+};
+
+test('AbhiBus seat map: seater and sleeper price ranges', async () => {
+  const calls = [];
+  const post = async (url, body, headers) => {
+    calls.push({ url, body, headers });
+    return fx('abhibus-seats-cmr.json');
+  };
+  const r = await createSeats({ post })({ provider: 'abhibus', serviceId: '5103387974' });
+  assert.equal(calls[0].url, 'https://www.abhibus.com/seatlayout/v1/getSeatLayout');
+  assert.equal(calls[0].body.serviceId, 5103387974);
+  assert.equal(r.seats.seater.min, CMR_SEATS.seater.min);
+  assert.equal(r.seats.seater.max, CMR_SEATS.seater.max);
+  assert.equal(r.seats.sleeper.min, CMR_SEATS.sleeper.min);
+  assert.equal(r.seats.sleeper.max, CMR_SEATS.sleeper.max);
+  assert.equal(r.seats.seater.total, 24); // 6 rows of 4 seats on the lower deck
+  assert.equal(r.seats.sleeper.total, 24); // 6 lower berths + 18 upper
+  assert.equal(r.seats.seater.available, 17);
+});
+
+test('redBus seat map: seater and sleeper price ranges', async () => {
+  const calls = [];
+  const post = async (url, body) => {
+    calls.push({ url, body });
+    return fx('redbus-seats-cmr.json');
+  };
+  const r = await createSeats({ post })({ provider: 'redbus', opId: '23873', routeId: '46777887', from: 'hyderabad', to: 'bangalore', date: '2026-12-20' });
+  assert.equal(calls[0].url, 'https://www.redbus.in/rpw/api/connectingSeatLayout');
+  assert.deepEqual([calls[0].body.legs[0].routeId, calls[0].body.legs[0].opId, calls[0].body.legs[0].doj], [46777887, 23873, '2026-12-20']);
+  assert.deepEqual([r.seats.seater.min, r.seats.seater.max], [990, 1090]);
+  assert.deepEqual([r.seats.sleeper.min, r.seats.sleeper.max], [1500, 1850]);
+  // booked seats and the ₹0 exit placeholder don't count
+  assert.equal(r.seats.seater.available, 6);
+});
+
+test('seat map requests reject anything but numeric ids', async () => {
+  const seats = createSeats({ post: async () => ({}) });
+  await assert.rejects(seats({ provider: 'abhibus', serviceId: '1;rm' }), /Bad bus id/);
+  await assert.rejects(seats({ provider: 'redbus', opId: '1', routeId: 'x', from: 'hyderabad', to: 'bangalore', date: '2026-12-20' }), /Bad bus id/);
+  await assert.rejects(seats({ provider: 'other' }), /Unknown provider/);
 });
 
 test('results are cached: a repeat search makes no new calls', async () => {

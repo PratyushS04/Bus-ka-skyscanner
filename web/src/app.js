@@ -148,9 +148,51 @@ function busCard(bus) {
   const offers = el('ul', 'offers');
   bus.offers.forEach((o, i) => offers.append(offerRow(o, i === 0 && bus.offers.length > 1 && !bus.caveat)));
   li.append(offers);
+  li.append(seatTypes(bus));
   if (bus.saving > 0) li.append(el('p', 'saving', `Save ${rupees(bus.saving)} by booking on ${NAMES[bus.best.provider]}`));
   if (bus.caveat) li.append(el('p', 'caveat', `⚠ ${bus.caveat}`));
   return li;
+}
+
+// "Seater ₹990–₹1,090 · Sleeper ₹1,500–₹1,850" per app, from each app's seat map.
+// Loaded on tap: one request per app for this bus.
+function seatTypes(bus) {
+  const box = el('div', 'seat-types');
+  const offers = bus.offers.filter((o) => o.seatQuery);
+  if (!offers.length) return box;
+  const btn = el('button', 'link-btn', 'Show seater / sleeper prices');
+  btn.type = 'button';
+  box.append(btn);
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    btn.textContent = 'Loading seat prices…';
+    const table = el('table', 'seat-table');
+    const head = el('tr');
+    head.append(el('th', null, ''), el('th', null, 'Seater'), el('th', null, 'Sleeper'));
+    table.append(head);
+    const cell = (t) => (t ? `${rupees(t.min)}${t.max > t.min ? `–${rupees(t.max)}` : ''} · ${t.available} left` : '—');
+    await Promise.all(
+      offers.map(async (o) => {
+        const tr = el('tr');
+        tr.append(el('th', null, NAMES[o.provider] ?? o.provider));
+        try {
+          const params = new URLSearchParams({ ...o.seatQuery, from: last.from.slug, to: last.to.slug, date: last.date });
+          const res = await fetch(`/api/seats?${params}`);
+          const body = await res.json();
+          if (!res.ok) throw new Error(body.error ?? res.status);
+          tr.append(el('td', null, cell(body.seats.seater)), el('td', null, cell(body.seats.sleeper)));
+        } catch (e) {
+          const td = el('td', 'muted', `Couldn't load (${e.message})`);
+          td.colSpan = 2;
+          tr.append(td);
+        }
+        table.append(tr);
+      }),
+    );
+    btn.remove();
+    box.append(table, el('p', 'muted small', 'Seat fares as each app lists them, before GST and offers. Booked seats left out.'));
+  });
+  return box;
 }
 
 function offerRow(o, cheapest) {
@@ -162,6 +204,12 @@ function offerRow(o, cheapest) {
   summary.append(el('span', 'total', `${o.caveat ? '≈ ' : ''}${rupees(p.total)}`));
   if (cheapest) summary.append(el('span', 'tag', 'Cheapest'));
   left.append(summary);
+  if (o.typeFrom) {
+    const parts = [];
+    if (o.typeFrom.seater) parts.push(`Seater from ${rupees(o.typeFrom.seater)}`);
+    if (o.typeFrom.sleeper) parts.push(`Sleeper from ${rupees(o.typeFrom.sleeper)}`);
+    left.append(el('div', 'type-from', parts.join(' · ')));
+  }
   const bd = el('dl', 'breakdown');
   const row = (k, v) => bd.append(el('dt', null, k), el('dd', null, v));
   row('Fare (cheapest seat)', rupees(p.base));
@@ -172,9 +220,11 @@ function offerRow(o, cheapest) {
   if (o.caveat) bd.append(el('dd', 'caveat full', o.caveat));
   if (o.seatsLeft != null) row('Seats left', String(o.seatsLeft));
   if (o.rating) row('Rating', String(o.rating));
+  if (o.bookHint) bd.append(el('dd', 'muted full', `Book: ${o.bookHint}`));
   left.append(bd);
   const a = el('a', 'book', 'Book');
   a.href = o.bookUrl;
+  if (o.bookHint) a.title = o.bookHint;
   a.target = '_blank';
   a.rel = 'noopener';
   li.append(left, a);

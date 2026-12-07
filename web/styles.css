@@ -44,3 +44,9 @@ input[type="checkbox"] { padding: 0; }
 .provider-vrl a { background: #1f1f1f; color: #ffd400; }
 .caveat { margin: 6px 0 0; font-size: 0.8rem; color: #8a5a00; }
 .breakdown .full { grid-column: 1 / -1; text-align: left; }
+.type-from { font-size: 0.8rem; color: #555; margin: 2px 0 0 2px; }
+.seat-types { margin-top: 8px; }
+.link-btn { background: none; border: 0; padding: 0; color: #2b3a8c; font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+.seat-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin-top: 4px; }
+.seat-table th, .seat-table td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #eee; }
+.small { font-size: 0.75rem; margin: 4px 0 0; }
