@@ -1,0 +1,10 @@
+{
+  "name": "bus-ka-skyscanner-web",
+  "private": true,
+  "type": "module",
+  "description": "Deep-link MVP: pick a route and date, open that search in each bus app",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "start": "python3 -m http.server 8080"
+  }
+}
