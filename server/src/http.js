@@ -5,10 +5,44 @@
 // - A timeout on every request.
 // This is a learning prototype that calls private website endpoints. Keep traffic tiny.
 
+import https from 'node:https';
+import zlib from 'node:zlib';
+
 export const USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 export const MIN_GAP_MS = 1000;
 const TIMEOUT_MS = 15000;
+
+// Minimal fetch over node:https, which always speaks HTTP/1.1. Node 26's built-in fetch
+// negotiates HTTP/2, and redBus drops those connections (seen 8 Dec 2026 on a Mac with Node 26;
+// Node 22 was fine). Returns the parts of a fetch Response we use: ok, status, text(), json().
+export function http1Fetch(url, { method = 'GET', headers = {}, body, signal } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = https.request(url, { method, headers: { 'accept-encoding': 'gzip, deflate, br', ...headers }, signal }, (res) => {
+      const enc = String(res.headers['content-encoding'] ?? '').toLowerCase();
+      const stream =
+        enc === 'gzip' ? res.pipe(zlib.createGunzip())
+        : enc === 'deflate' ? res.pipe(zlib.createInflate())
+        : enc === 'br' ? res.pipe(zlib.createBrotliDecompress())
+        : res;
+      const chunks = [];
+      stream.on('data', (c) => chunks.push(c));
+      stream.on('error', reject);
+      stream.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        resolve({
+          ok: res.statusCode >= 200 && res.statusCode < 300,
+          status: res.statusCode,
+          text: async () => text,
+          json: async () => JSON.parse(text),
+        });
+      });
+    });
+    req.on('error', reject);
+    if (body != null) req.write(body);
+    req.end();
+  });
+}
 
 const queues = new Map(); // host -> promise of the last request's end time
 
@@ -32,7 +66,7 @@ async function throttled(host, fn) {
   }
 }
 
-export async function postJson(url, body, headers = {}, { fetchImpl = fetch } = {}) {
+export async function postJson(url, body, headers = {}, { fetchImpl = http1Fetch } = {}) {
   const host = new URL(url).host;
   return throttled(host, async () => {
     const res = await fetchImpl(url, {
@@ -53,7 +87,7 @@ export async function postJson(url, body, headers = {}, { fetchImpl = fetch } = 
 
 // GET, returning the body as text: zingbus streams its search as several JSON objects, one per
 // line, so callers parse it themselves.
-export async function getText(url, headers = {}, { fetchImpl = fetch } = {}) {
+export async function getText(url, headers = {}, { fetchImpl = http1Fetch } = {}) {
   const host = new URL(url).host;
   return throttled(host, async () => {
     const res = await fetchImpl(url, {
