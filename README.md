@@ -13,6 +13,8 @@ An Android app that compares intercity bus fares across Indian booking apps (red
 
 **Live fare prototype (learning only):** [`web/`](web/README.md) + [`server/`](server/README.md). Search a route and date, see redBus and AbhiBus buses in one list with the final price on each, cheapest first, and tap through to book. It calls the apps' private website endpoints, so it is not for public launch; partner APIs (redBus SeatSeller, AbhiBus, ITS, Bitla) are the launch path.
 
+**Reverse-engineering notes:** [`docs/re/toastr.md`](docs/re/toastr.md) (how the Toastr comparison app finds and prices buses) and [`docs/re/bus-apps.md`](docs/re/bus-apps.md) (redBus, AbhiBus and VRL Android apps: endpoints, deep links, fees).
+
 ## Decisions so far (1 Dec 2026)
 
 - It's a business, not a side project.
