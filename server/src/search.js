@@ -6,12 +6,14 @@ import { fetchRedbus, fetchRedbusSeats } from './providers/redbus.js';
 import { fetchAbhibus, fetchAbhibusSeats } from './providers/abhibus.js';
 import { fetchIntrcity } from './providers/intrcity.js';
 import { fetchZingbus } from './providers/zingbus.js';
+import { fetchVrl } from './providers/vrl.js';
 
 export const FARE_PROVIDERS = [
   { id: 'redbus', name: 'redBus', fetch: fetchRedbus },
   { id: 'abhibus', name: 'AbhiBus', fetch: fetchAbhibus },
   { id: 'intrcity', name: 'IntrCity SmartBus', fetch: fetchIntrcity },
   { id: 'zingbus', name: 'zingbus', fetch: fetchZingbus },
+  { id: 'vrl', name: 'VRL Travels', fetch: fetchVrl },
 ];
 
 export class BadRequest extends Error {}
