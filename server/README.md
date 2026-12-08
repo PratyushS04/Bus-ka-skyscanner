@@ -18,7 +18,10 @@ IPs, or try to get around blocking.
 
 ## Run it
 
-Node 20 or newer, no dependencies.
+**Node 20 to 22**, no dependencies. Node 26 doesn't work: redBus times out every request from it
+(checked 8 Dec 2026 on a Mac; same code answers in 0.45 s on Node 22, so it's likely Node 26's TLS
+handshake). `server/.nvmrc` says 22. Without nvm, run `npx -y node@22 src/server.js` instead of
+`npm start`.
 
 ```sh
 cd server
