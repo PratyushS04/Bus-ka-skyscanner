@@ -14,7 +14,7 @@ const controls = $('controls');
 const others = $('results');
 
 // Apps whose fares we fetch live; the rest get a plain "open search" button.
-const LIVE = new Set(['redbus', 'abhibus']);
+const LIVE = new Set(['redbus', 'abhibus', 'intrcity', 'zingbus']);
 const NAMES = Object.fromEntries(PROVIDERS.map((p) => [p.id, p.name]));
 
 const sorted = [...CITIES].sort((a, b) => a.name.localeCompare(b.name));
@@ -43,6 +43,8 @@ form.addEventListener('submit', (e) => {
 for (const id of ['acOnly', 'sleeperOnly', 'bothOnly', 'sort']) $(id).addEventListener('change', renderBuses);
 
 const rupees = (n) => `₹${Math.round(n).toLocaleString('en-IN')}`;
+// Paise kept where the app's checkout shows them (AbhiBus: ₹2,040.95).
+const rupeesExact = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 const hhmm = (local) => (local ?? '').slice(11, 16);
 const dur = (min) => (Number.isFinite(min) && min > 0 ? `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, '0')}m` : '');
 const el = (tag, cls, text) => {
@@ -89,7 +91,7 @@ async function search() {
 
   busesEl.replaceChildren();
   controls.hidden = true;
-  statusEl.textContent = 'Fetching live fares from redBus and AbhiBus…';
+  statusEl.textContent = 'Fetching live fares from redBus, AbhiBus, IntrCity and zingbus…';
   $('go').disabled = true;
   try {
     const res = await fetch(`/api/search?from=${from.slug}&to=${to.slug}&date=${dateIn.value}`);
@@ -115,7 +117,7 @@ function renderStatus(r) {
     if (p.note) return `${p.name}: ${p.note}`;
     return `${p.name}: ${p.count} buses${p.cached ? ' (cached)' : ''}`;
   });
-  statusEl.append(el('p', 'status-line', `${r.buses.length} buses · ${r.matched} on both apps · ${parts.join(' · ')}`));
+  statusEl.append(el('p', 'status-line', `${r.buses.length} buses · ${r.matched} on 2+ apps · ${parts.join(' · ')}`));
 }
 
 function renderBuses() {
@@ -170,7 +172,10 @@ function seatTypes(bus) {
     const head = el('tr');
     head.append(el('th', null, ''), el('th', null, 'Seater'), el('th', null, 'Sleeper'));
     table.append(head);
-    const cell = (t) => (t ? `${rupees(t.min)}${t.max > t.min ? `–${rupees(t.max)}` : ''} · ${t.available} left` : '—');
+    const cell = (t) =>
+      t
+        ? `${rupees(t.min)}${t.max > t.min ? `–${rupees(t.max)}` : ''} · ${t.available} left${t.finalMin != null ? ` · pay from ${rupeesExact(t.finalMin)}` : ''}`
+        : '—';
     await Promise.all(
       offers.map(async (o) => {
         const tr = el('tr');
@@ -190,7 +195,7 @@ function seatTypes(bus) {
       }),
     );
     btn.remove();
-    box.append(table, el('p', 'muted small', 'Seat fares as each app lists them, before GST and offers. Booked seats left out.'));
+    box.append(table, el('p', 'muted small', 'Seat fares as each app lists them, before GST and offers. "Pay from" is the checkout price (AbhiBus seat maps carry GST and offers per seat). Booked seats left out.'));
   });
   return box;
 }
@@ -201,8 +206,13 @@ function offerRow(o, cheapest) {
   const left = el('details');
   const summary = el('summary');
   summary.append(el('span', 'app', NAMES[o.provider] ?? o.provider));
-  summary.append(el('span', 'total', `${o.caveat ? '≈ ' : ''}${rupees(p.total)}`));
+  summary.append(el('span', 'total', `${o.caveat || !p.exact ? '≈ ' : ''}${rupees(p.total)}`));
   if (cheapest) summary.append(el('span', 'tag', 'Cheapest'));
+  if (p.exact) {
+    const tag = el('span', 'tag tag-exact', 'Checkout price');
+    tag.title = "Matches this app's checkout page (checked 8 Dec 2026, no login).";
+    summary.append(tag);
+  }
   left.append(summary);
   if (o.typeFrom) {
     const parts = [];
@@ -212,11 +222,11 @@ function offerRow(o, cheapest) {
   }
   const bd = el('dl', 'breakdown');
   const row = (k, v) => bd.append(el('dt', null, k), el('dd', null, v));
-  row('Fare (cheapest seat)', rupees(p.base));
-  if (p.discount) row(`Offer${o.discountLabel ? `: ${o.discountLabel}` : ''}`, `− ${rupees(p.discount)}`);
-  row(`GST${p.estimated.gst ? ' ≈' : ''}`, p.gst ? `+ ${rupees(p.gst)}` : '₹0 (non-AC)');
-  row(`Convenience fee${p.estimated.fee ? ' ≈' : ''}`, rupees(p.fee));
-  row('Final price', rupees(p.total));
+  row('Fare (cheapest seat)', rupeesExact(p.base));
+  if (p.discount) row(`Offer${o.discountLabel ? `: ${o.discountLabel}` : ''}`, `− ${rupeesExact(p.discount)}`);
+  row(`GST${p.estimated.gst ? ' ≈' : ''}`, p.gst ? `+ ${rupeesExact(p.gst)}` : '₹0 (non-AC)');
+  row(`Convenience fee${p.estimated.fee ? ' ≈' : ''}${o.feeLabel ? ` (${o.feeLabel})` : ''}`, p.fee ? `+ ${rupeesExact(p.fee)}` : '₹0');
+  row(p.exact ? 'You pay' : 'Final price ≈', rupeesExact(p.total));
   if (o.caveat) bd.append(el('dd', 'caveat full', o.caveat));
   if (o.seatsLeft != null) row('Seats left', String(o.seatsLeft));
   if (o.rating) row('Rating', String(o.rating));

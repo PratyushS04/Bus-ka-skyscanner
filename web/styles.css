@@ -28,6 +28,7 @@ input[type="checkbox"] { padding: 0; }
 .offer .app { min-width: 70px; font-weight: 600; }
 .offer .total { font-weight: 700; font-size: 1.05rem; }
 .offer .tag { font-size: 0.75rem; color: #1c9c5b; font-weight: 600; }
+.offer .tag-exact { color: #2563eb; margin-left: 0.4rem; }
 .breakdown { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; font-size: 0.85rem; margin: 8px 0 0; color: #444; }
 .breakdown dd { margin: 0; text-align: right; }
 .book { align-self: center; padding: 8px 14px; border-radius: 8px; color: #fff; font-weight: 600; text-decoration: none; }

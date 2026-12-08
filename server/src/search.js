@@ -4,15 +4,20 @@ import { createCache } from './cache.js';
 import { matchBuses } from './match.js';
 import { fetchRedbus, fetchRedbusSeats } from './providers/redbus.js';
 import { fetchAbhibus, fetchAbhibusSeats } from './providers/abhibus.js';
+import { fetchIntrcity } from './providers/intrcity.js';
+import { fetchZingbus } from './providers/zingbus.js';
 
 export const FARE_PROVIDERS = [
   { id: 'redbus', name: 'redBus', fetch: fetchRedbus },
   { id: 'abhibus', name: 'AbhiBus', fetch: fetchAbhibus },
+  { id: 'intrcity', name: 'IntrCity SmartBus', fetch: fetchIntrcity },
+  { id: 'zingbus', name: 'zingbus', fetch: fetchZingbus },
 ];
 
 export class BadRequest extends Error {}
 
-export function createSearch({ providers = FARE_PROVIDERS, cache = createCache(), post } = {}) {
+export function createSearch({ providers = FARE_PROVIDERS, cache = createCache(), post, get } = {}) {
+  const opts = { ...(post ? { post } : {}), ...(get ? { get } : {}) };
   return async function search({ from: fromSlug, to: toSlug, date: iso }) {
     const from = findCity(fromSlug);
     const to = findCity(toSlug);
@@ -27,7 +32,7 @@ export function createSearch({ providers = FARE_PROVIDERS, cache = createCache()
 
     const results = await Promise.allSettled(
       providers.map((p) =>
-        cache.get(`${p.id}|${from.slug}|${to.slug}|${iso}`, () => p.fetch(from, to, date, post ? { post } : {})),
+        cache.get(`${p.id}|${from.slug}|${to.slug}|${iso}`, () => p.fetch(from, to, date, opts)),
       ),
     );
 

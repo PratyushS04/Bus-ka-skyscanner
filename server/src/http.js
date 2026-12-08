@@ -50,3 +50,18 @@ export async function postJson(url, body, headers = {}, { fetchImpl = fetch } = 
     return res.json();
   });
 }
+
+// GET, returning the body as text: zingbus streams its search as several JSON objects, one per
+// line, so callers parse it themselves.
+export async function getText(url, headers = {}, { fetchImpl = fetch } = {}) {
+  const host = new URL(url).host;
+  return throttled(host, async () => {
+    const res = await fetchImpl(url, {
+      method: 'GET',
+      headers: { 'user-agent': USER_AGENT, accept: 'application/json, text/plain, */*', ...headers },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!res.ok) throw new Error(`${host} answered HTTP ${res.status}`);
+    return res.text();
+  });
+}
