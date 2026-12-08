@@ -2,8 +2,15 @@
 //   POST https://www.abhibus.com/buslist/v3/services
 //   headers: x-app-name: nextgenweb
 //   body: {source, sourceid, destination, destinationid, jdate: yyyy-MM-dd, prd: 'mobile', ...}
-// No cookies, no login. fares.offerPrice is the price after offers AbhiBus applies for a guest
-// (its "Flash Offer" and auto-applied coupon), so we use fare − offerPrice as the discount.
+// No cookies, no login.
+//
+// Checked against AbhiBus's own checkout on 8 Dec 2026 (ACLS Navigator, seat U11, ₹2,039):
+// "Total Fare (inclusive) ₹2,140.95, Bus Partner Discount −₹100, To be paid ₹2,040.95". So:
+// - GST is 5% of the fare before the discount (the seat layout's per-seat `gst` says the same).
+// - The guest discount is fares.discounts.edgeOffer (the "Flash Offer"). fares.offerPrice also
+//   subtracts discounts.coFund (₹50, code RETURN500W), which checkout did not apply to a one-way
+//   trip, so offerPrice overstates the saving.
+// - No convenience fee at checkout.
 //
 // Private, undocumented endpoint: learning prototype only. See server/README.md.
 
@@ -37,13 +44,22 @@ export function typeFromFares(splitFares) {
   return Object.keys(out).length ? out : null;
 }
 
+// Discount AbhiBus applies for a guest on a one-way trip: the Flash Offer (discounts.edgeOffer).
+// Older responses without `discounts` fall back to fare − offerPrice.
+export function guestDiscount(f, base) {
+  const edge = Number(f?.discounts?.edgeOffer);
+  if (Number.isFinite(edge) && edge > 0) return Math.min(edge, base);
+  if (f?.discounts && Object.keys(f.discounts).length) return 0;
+  const offer = Number(f?.offerPrice);
+  return Number.isFinite(offer) && offer > 0 && offer < base ? base - offer : 0;
+}
+
 export function parseService(s, searchUrl, { rtc = false } = {}) {
   const f = s.fares ?? {};
   const fares = [f.fare, ...(f.fareList ?? [])].map(Number).filter((x) => Number.isFinite(x) && x > 0);
   if (!fares.length) return null;
   const base = Math.round(Math.min(...fares));
-  const offer = Number(f.offerPrice);
-  const discount = Number.isFinite(offer) && offer > 0 && offer < base ? base - offer : 0;
+  const discount = guestDiscount(f, base);
   // busTypeMapID: 1 = AC, 2 = non-AC, 3 = seater, 4 = sleeper (matches their filter list).
   const types = String(s.busTypeMapID ?? '').split(',');
   const ac = types.includes('1');
@@ -53,12 +69,7 @@ export function parseService(s, searchUrl, { rtc = false } = {}) {
   const tt = /^(\d+):(\d{2})/.exec(t.travelTime ?? '');
   const durationMin = tt ? Number(tt[1]) * 60 + Number(tt[2]) : null;
   const arrival = departure && durationMin != null ? addMinutes(departure, durationMin) : null;
-  const coupons = Object.values(s.edgeConfig ?? {})
-    .filter((e) => e.coupon && e.loginRequired === '0')
-    .map((e) => e.coupon);
-  const discountLabel = discount
-    ? [s.discountMsg || null, coupons.length ? `auto-applied ${coupons.join(', ')}` : null].filter(Boolean).join(' · ') || 'AbhiBus offer'
-    : null;
+  const discountLabel = discount ? s.discountMsg || 'AbhiBus Flash Offer' : null;
   return {
     provider: 'abhibus',
     providerBusId: String(s.serviceKey ?? s.serviceId),
@@ -74,7 +85,9 @@ export function parseService(s, searchUrl, { rtc = false } = {}) {
     rating: s.rating ?? null,
     rtc,
     discountLabel,
-    price: finalPrice({ base, discount, ac }),
+    // RTC checkout adds fees we haven't seen yet (their seat maps failed to load on 8 Dec), so
+    // those stay estimates. Private buses match checkout exactly.
+    price: finalPrice({ base, discount, ac, gstKnown: !rtc, feeKnown: !rtc }),
     typeFrom: typeFromFares(s.splitFares),
     bookUrl: busBookUrl(searchUrl, s.serviceId),
     bookHint: 'Opens this bus\'s seat picker on AbhiBus.',
@@ -131,7 +144,11 @@ export function parseAbhibusSeats(res) {
     for (const [id, seat] of entries) {
       // Fallback when the hash doesn't line up: upper deck and "L"/"U" ids are berths.
       const type = typeOf.get(id) ?? (deck === 'upper' || /^[LU]|[LU]$/i.test(id) ? 'sleeper' : 'seater');
-      out.push({ id, type, fare: Number(seat?.fare) || 0, available: seat?.isBooked === false });
+      const fare = Number(seat?.fare) || 0;
+      // Exact checkout price for this seat: fare + its GST − the Flash Offer for that fare.
+      const gst = Number(seat?.gst) || 0;
+      const off = Number(res?.edgeDiscount?.[String(fare)]?.discount) || 0;
+      out.push({ id, type, fare, final: Math.round((fare + gst - off) * 100) / 100, available: seat?.isBooked === false });
     }
   }
   return out.filter((s) => s.fare > 0);

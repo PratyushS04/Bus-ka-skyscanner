@@ -14,6 +14,9 @@ export function summarizeSeats(seats) {
       available: open.length,
       total: all.length,
     };
+    // When the app's seat map carries tax and offers per seat (AbhiBus), the cheapest final price.
+    const finals = (open.length ? open : all).map((s) => s.final).filter((x) => Number.isFinite(x));
+    if (finals.length) out[type].finalMin = Math.min(...finals);
   }
   return out;
 }

@@ -119,11 +119,12 @@ export function matchBuses(lists) {
     });
   }
   for (const g of groups) {
-    g.offers.sort((a, b) => a.price.total - b.price.total);
+    // Cheapest first; on a tie, a price confirmed against checkout beats an estimate.
+    g.offers.sort((a, b) => a.price.total - b.price.total || (b.price.exact ? 1 : 0) - (a.price.exact ? 1 : 0));
     g.best = { provider: g.offers[0].provider, total: g.offers[0].price.total };
     // No saving claim when a price is known to be incomplete.
     g.caveat = g.offers.find((o) => o.caveat)?.caveat ?? null;
-    g.saving = g.offers.length > 1 && !g.caveat ? g.offers[g.offers.length - 1].price.total - g.offers[0].price.total : 0;
+    g.saving = g.offers.length > 1 && !g.caveat ? Math.round((g.offers[g.offers.length - 1].price.total - g.offers[0].price.total) * 100) / 100 : 0;
   }
   groups.sort((a, b) => a.best.total - b.best.total || toMinutes(a.departure) - toMinutes(b.departure));
   return groups;

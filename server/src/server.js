@@ -63,6 +63,9 @@ export function createServer({ search = createSearch(), seats = createSeats() } 
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (Number(process.versions.node.split('.')[0]) >= 23) {
+    console.warn(`Warning: Node ${process.versions.node}. redBus times out on Node 26; use Node 22 (npx -y node@22 src/server.js).`);
+  }
   const port = Number(process.env.PORT ?? 8080);
   const host = process.env.HOST ?? '127.0.0.1';
   createServer().listen(port, host, () => console.log(`Bus ka Skyscanner on http://${host === '0.0.0.0' ? 'localhost' : host}:${port}`));

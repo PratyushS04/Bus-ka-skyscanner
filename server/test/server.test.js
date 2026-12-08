@@ -23,16 +23,36 @@ function fakePost() {
     if (u.searchParams.get('offset') === '0') return fx('redbus-search.json');
     return fx('redbus-group-empty.json');
   };
-  return { post, calls };
+  // GET providers: IntrCity (one JSON doc) and zingbus (one JSON doc per line).
+  const get = async (url) => {
+    calls.push({ url });
+    if (url.includes('railyatri.in')) return JSON.stringify(fx('intrcity-search.json'));
+    if (url.includes('zingbus.com')) {
+      const z = fx('zingbus-search.json');
+      return [JSON.stringify({ tripMetaData: z.meta, trips: [] }), ...z.trips.map((t) => JSON.stringify({ trips: [t] }))].join('\n');
+    }
+    throw new Error(`unexpected GET ${url}`);
+  };
+  return { post, get, calls };
 }
 
 const q = { from: 'hyderabad', to: 'bangalore', date: '2026-12-20' };
 
 test('final price: base − discount + 5% GST on AC', () => {
   assert.deepEqual(finalPrice({ base: 2089, discount: 50, ac: true }), {
-    base: 2089, discount: 50, gst: 104, fee: 0, total: 2143, estimated: { gst: true, fee: true },
+    base: 2089, discount: 50, gst: 104.45, fee: 0, total: 2143.45, estimated: { gst: true, fee: true }, exact: false,
   });
   assert.equal(finalPrice({ base: 900, ac: false }).total, 900);
+});
+
+// Real checkout pages on 8 Dec 2026 (no login, no booking).
+test('final price matches each app\'s checkout', () => {
+  // AbhiBus, ACLS Navigator U11: inclusive ₹2,140.95, partner discount ₹100, pay ₹2,040.95
+  const ab = finalPrice({ base: 2039, discount: 100, ac: true, gstKnown: true, feeKnown: true });
+  assert.equal(ab.total, 2040.95);
+  assert.equal(ab.exact, true);
+  // IntrCity 23:45, seat 6G: fare ₹1,249 + GST ₹62.45 = ₹1,311.45 (shown as ₹1,311)
+  assert.equal(finalPrice({ base: 1249, ac: true, gst: 62.45, gstKnown: true, feeKnown: true }).total, 1311.45);
 });
 
 test('operator names match across apps', () => {
@@ -53,8 +73,8 @@ test('operator names match across apps', () => {
 });
 
 test('redBus request uses the website search call, with no cookies', async () => {
-  const { post, calls } = fakePost();
-  await createSearch({ post })(q);
+  const { post, get, calls } = fakePost();
+  await createSearch({ post, get })(q);
   const rb = calls.filter((c) => c.url.includes('redbus.in'));
   const first = new URL(rb[0].url);
   assert.equal(first.pathname, '/rpw/api/searchResults');
@@ -67,8 +87,8 @@ test('redBus request uses the website search call, with no cookies', async () =>
 });
 
 test('AbhiBus request body', async () => {
-  const { post, calls } = fakePost();
-  await createSearch({ post })(q);
+  const { post, get, calls } = fakePost();
+  await createSearch({ post, get })(q);
   const ab = calls.find((c) => c.url.includes('abhibus.com'));
   assert.equal(ab.url, 'https://www.abhibus.com/buslist/v3/services');
   assert.equal(ab.body.sourceid, 3);
@@ -78,8 +98,8 @@ test('AbhiBus request body', async () => {
 });
 
 test('same bus on both apps is merged and priced', async () => {
-  const { post } = fakePost();
-  const r = await createSearch({ post })(q);
+  const { post, get } = fakePost();
+  const r = await createSearch({ post, get })(q);
   assert.equal(r.providers.redbus.ok, true);
   assert.equal(r.providers.abhibus.ok, true);
 
@@ -88,11 +108,15 @@ test('same bus on both apps is merged and priced', async () => {
   const abVsr = vsr.offers.find((o) => o.provider === 'abhibus');
   assert.equal(abVsr.arrival, '2026-12-21T07:00');
   assert.equal(abVsr.durationMin, 600);
-  assert.deepEqual(vsr.offers.map((o) => o.provider), ['abhibus', 'redbus']);
-  // AbhiBus: 2089 − 50 auto coupon + 104 GST; redBus: 2089 + 104 GST
-  assert.deepEqual(vsr.offers.map((o) => o.price.total), [2143, 2193]);
+  // Both: 2089 + 104.45 GST. AbhiBus's ₹50 "coFund" coupon (RETURN500W) is for return trips
+  // only (its checkout didn't apply it one-way), so there is no saving.
+  assert.deepEqual(vsr.offers.map((o) => o.price.total), [2193.45, 2193.45]);
+  assert.equal(vsr.offers.find((o) => o.provider === 'abhibus').price.discount, 0);
+  assert.equal(vsr.offers.find((o) => o.provider === 'abhibus').price.exact, true);
+  assert.equal(vsr.offers.find((o) => o.provider === 'redbus').price.exact, false);
+  assert.equal(vsr.saving, 0);
+  // tie: the checkout-confirmed AbhiBus price is listed first
   assert.equal(vsr.best.provider, 'abhibus');
-  assert.equal(vsr.saving, 50);
 
   // LVP runs two buses (19:30 and 21:00); each matches its own twin.
   const lvp = r.buses.filter((b) => /LVP/.test(b.operator));
@@ -104,7 +128,7 @@ test('same bus on both apps is merged and priced', async () => {
   const rb = acls.offers.find((o) => o.provider === 'redbus');
   assert.equal(rb.price.discount, 0);
   const ab = acls.offers.find((o) => o.provider === 'abhibus');
-  assert.equal(ab.price.discount, 150);
+  assert.equal(ab.price.discount, 100); // Flash Offer only, not the ₹50 return-trip coupon
 
   // GR TRANS: public redBus deal (10% off) is counted.
   const gr = r.buses.find((b) => /GR TRANS/.test(b.operator));
@@ -124,9 +148,55 @@ test('same bus on both apps is merged and priced', async () => {
   assert.equal(r.matched, 4);
 });
 
+test('zingbus: request, and price as its checkout API computes it', async () => {
+  const { post, get, calls } = fakePost();
+  const r = await createSearch({ post, get })({ from: 'hyderabad', to: 'bangalore', date: '2026-12-20' });
+  const z = new URL(calls.find((c) => c.url.includes('zingbus.com')).url);
+  assert.equal(z.pathname, '/v1/search/zingbus/buses/');
+  assert.equal(z.searchParams.get('fromCity'), 'Hyderabad');
+  assert.equal(z.searchParams.get('tripDate'), '2026-12-20');
+  assert.equal(r.providers.zingbus.count, 4);
+  const offers = r.buses.flatMap((b) => b.offers).filter((o) => o.provider === 'zingbus');
+  // Delhi → Manali 21:30 (fixture): 2277 − 455 (EARLY 20%) + 91 GST + 49 fee + 9 fee GST
+  const maxx = offers.find((o) => o.departure === '2026-12-20T21:30');
+  assert.deepEqual([maxx.price.base, maxx.price.discount, maxx.price.gst, maxx.price.fee, maxx.price.total], [2277, 455, 91, 58, 1971]);
+  assert.equal(maxx.price.exact, true);
+  assert.equal(maxx.arrival, '2026-12-21T08:20');
+  // Same formula, checked on the checkout API: seat ₹1,513 → ₹1,329; seat ₹2,497 → ₹2,156
+  const { parseTrip } = await import('../src/providers/zingbus.js');
+  const t = { gstFare: 1513, couponCode: 'EARLY', couponType: 'PERCENTAGE', couponValue: 20, isAc: true, tripInventoryType: 'ZINGBUS' };
+  assert.equal(parseTrip(t, 'https://x').price.total, 1329);
+  assert.equal(parseTrip({ ...t, gstFare: 2497 }, 'https://x').price.total, 2156);
+  // cab-connected trips use the same formula but are marked as estimates
+  assert.equal(offers.find((o) => o.departure === '2026-12-20T22:00').price.exact, false);
+});
+
+test('IntrCity: request, and price straight from its fare split', async () => {
+  const { post, get, calls } = fakePost();
+  const r = await createSearch({ post, get })(q);
+  const ic = new URL(calls.find((c) => c.url.includes('railyatri.in')).url);
+  assert.equal(ic.origin + ic.pathname, 'https://food1.railyatri.in/redbus/get-smart-bus-trips.json');
+  assert.deepEqual([ic.searchParams.get('source'), ic.searchParams.get('destination'), ic.searchParams.get('doj')], ['1003666', '1001968', '20-12-2026']);
+  const offers = r.buses.flatMap((b) => b.offers).filter((o) => o.provider === 'intrcity');
+  assert.equal(offers.length, 3);
+  const first = offers.find((o) => o.departure === '2026-12-20T23:45');
+  assert.equal(first.price.total, 1311.45); // checkout showed ₹1,311
+  assert.equal(first.price.exact, true);
+  assert.equal(first.arrival, '2026-12-21T09:30');
+  assert.deepEqual(first.typeFrom, { seater: 1249, sleeper: 1889 });
+});
+
+test('AbhiBus seat map gives the exact final price per seat type', async () => {
+  const seat = fx('abhibus-seats-cmr.json');
+  const withOffer = { ...seat, edgeDiscount: { 990: { discount: 100 } } };
+  const r = await createSeats({ post: async () => withOffer })({ provider: 'abhibus', serviceId: '5103387974' });
+  assert.equal(r.seats.seater.finalMin, 990 + 49.5 - 100);
+  assert.equal(r.seats.sleeper.finalMin, 1500 + 75);
+});
+
 test('book links point at the bus itself', async () => {
-  const { post } = fakePost();
-  const r = await createSearch({ post })(q);
+  const { post, get } = fakePost();
+  const r = await createSearch({ post, get })(q);
   const vsr = r.buses.find((b) => /VSR/.test(b.operator));
   const rb = new URL(vsr.offers.find((o) => o.provider === 'redbus').bookUrl);
   assert.equal(rb.origin + rb.pathname, 'https://www.redbus.in/search');
@@ -141,8 +211,8 @@ test('book links point at the bus itself', async () => {
 });
 
 test('search results carry seat-type "from" prices and seat-map queries', async () => {
-  const { post } = fakePost();
-  const r = await createSearch({ post })(q);
+  const { post, get } = fakePost();
+  const r = await createSearch({ post, get })(q);
   const tg = r.buses.find((b) => /TGSRTC/.test(b.operator)).offers[0];
   assert.deepEqual(tg.typeFrom, { seater: 1260, sleeper: 1638 });
   const acls = r.buses.find((b) => /ACLS/.test(b.operator));
@@ -198,8 +268,8 @@ test('seat map requests reject anything but numeric ids', async () => {
 });
 
 test('results are cached: a repeat search makes no new calls', async () => {
-  const { post, calls } = fakePost();
-  const search = createSearch({ post, cache: createCache() });
+  const { post, get, calls } = fakePost();
+  const search = createSearch({ post, get, cache: createCache() });
   await search(q);
   const n = calls.length;
   const again = await search(q);
@@ -212,21 +282,21 @@ test('one app failing still returns the other', async () => {
     if (url.includes('redbus')) throw new Error('www.redbus.in answered HTTP 403');
     return fx('abhibus-search.json');
   };
-  const r = await createSearch({ post })(q);
+  const r = await createSearch({ post, get: fakePost().get })(q);
   assert.equal(r.providers.redbus.ok, false);
   assert.match(r.providers.redbus.error, /403/);
   assert.ok(r.buses.length > 0);
 });
 
 test('bad input is rejected', async () => {
-  const search = createSearch({ post: fakePost().post });
+  const search = createSearch(fakePost());
   await assert.rejects(search({ ...q, to: 'hyderabad' }), /different/);
   await assert.rejects(search({ ...q, date: '20-12-2026' }), /date/);
   await assert.rejects(search({ ...q, from: 'atlantis' }), /city/i);
 });
 
 test('HTTP server: API and static page', async () => {
-  const server = createServer({ search: createSearch({ post: fakePost().post }) });
+  const server = createServer({ search: createSearch(fakePost()) });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
   try {
