@@ -14,7 +14,7 @@ const controls = $('controls');
 const others = $('results');
 
 // Apps whose fares we fetch live; the rest get a plain "open search" button.
-const LIVE = new Set(['redbus', 'abhibus', 'intrcity', 'zingbus']);
+const LIVE = new Set(['redbus', 'abhibus', 'intrcity', 'zingbus', 'vrl']);
 const NAMES = Object.fromEntries(PROVIDERS.map((p) => [p.id, p.name]));
 
 const sorted = [...CITIES].sort((a, b) => a.name.localeCompare(b.name));
@@ -91,7 +91,7 @@ async function search() {
 
   busesEl.replaceChildren();
   controls.hidden = true;
-  statusEl.textContent = 'Fetching live fares from redBus, AbhiBus, IntrCity and zingbus…';
+  statusEl.textContent = 'Fetching live fares from redBus, AbhiBus, IntrCity, zingbus and VRL…';
   $('go').disabled = true;
   try {
     const res = await fetch(`/api/search?from=${from.slug}&to=${to.slug}&date=${dateIn.value}`);

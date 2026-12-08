@@ -16,6 +16,11 @@ function fakePost() {
   const post = async (url, body, headers) => {
     calls.push({ url, body, headers });
     if (url.includes('abhibus.com')) return fx('abhibus-search.json');
+    if (url.includes('vrlbus.in')) {
+      // VRL fixture is Bangalore -> Hubli; other routes get VRL's empty answer.
+      if (body.paraJournyDetails.FromCityID === 2318 && body.paraJournyDetails.ToCityID === 788) return fx('vrl-search.json').response;
+      return { d: { isUrlExpired: false, data: '{"data":[]}' } };
+    }
     const u = new URL(url);
     const group = u.searchParams.get('groupId');
     if (group === '33000') return fx('redbus-group-ksrtc.json');
@@ -169,6 +174,41 @@ test('zingbus: request, and price as its checkout API computes it', async () => 
   assert.equal(parseTrip({ ...t, gstFare: 2497 }, 'https://x').price.total, 2156);
   // cab-connected trips use the same formula but are marked as estimates
   assert.equal(offers.find((o) => o.departure === '2026-12-20T22:00').price.exact, false);
+});
+
+test('VRL: request, price from its own fare split, route-page Book link', async () => {
+  const { post, get, calls } = fakePost();
+  const r = await createSearch({ post, get })({ from: 'bangalore', to: 'hubli', date: '2026-12-20' });
+  const c = calls.find((x) => x.url.includes('vrlbus.in'));
+  assert.equal(c.url, 'https://www.vrlbus.in/DataBinding.aspx/JournyModify_V2');
+  const j = c.body.paraJournyDetails;
+  assert.deepEqual([j.FromCityID, j.ToCityID, j.JourneyDate, j.TripType], [2318, 788, '20-12-2026', 0]);
+  assert.equal(c.headers.cookie, undefined);
+  assert.equal(r.providers.vrl.count, 2); // sold-out bus dropped
+  const offers = r.buses.flatMap((b) => b.offers).filter((o) => o.provider === 'vrl');
+  // AC Volvo 09:00: cheapest tier ₹3,145 + ₹157 GST = ₹3,302 (seat map: SeatRate = BaseFare + GST, no online charge)
+  const volvo = offers.find((o) => o.departure === '2026-12-20T09:00');
+  assert.deepEqual([volvo.price.base, volvo.price.gst, volvo.price.fee, volvo.price.total], [3145, 157, 0, 3302]);
+  assert.equal(volvo.price.estimated.gst, false);
+  assert.equal(volvo.arrival, '2026-12-20T16:00');
+  assert.equal(volvo.ac, true);
+  assert.equal(volvo.sleeper, true);
+  assert.equal(volvo.operator, 'VRL Travels');
+  // Non-AC: no GST
+  const nonAc = offers.find((o) => o.departure === '2026-12-20T19:00');
+  assert.deepEqual([nonAc.ac, nonAc.price.gst, nonAc.price.total, nonAc.arrival], [false, 0, 850, '2026-12-21T03:00']);
+  // Book opens VRL's route page: its site can't take the date from a link
+  const u = new URL(volvo.bookUrl);
+  assert.equal(u.origin + u.pathname, 'https://www.vrlbus.in/vrl-bus-from-bangalore-to-hubli');
+  assert.equal(u.searchParams.get('utm_source'), 'buskaskyscanner');
+  assert.match(volvo.bookHint, /pick 20 Dec there, then the 09:00 bus/);
+});
+
+test('VRL: cities VRL doesn\'t serve make no call', async () => {
+  const { post, get, calls } = fakePost();
+  const r = await createSearch({ post, get })({ from: 'delhi', to: 'manali', date: '2026-12-20' });
+  assert.equal(calls.filter((x) => x.url.includes('vrlbus.in')).length, 0);
+  assert.equal(r.providers.vrl.count, 0);
 });
 
 test('IntrCity: request, and price straight from its fare split', async () => {

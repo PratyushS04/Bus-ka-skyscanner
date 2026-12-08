@@ -2,7 +2,7 @@
   "name": "bus-ka-skyscanner-server",
   "private": true,
   "type": "module",
-  "description": "Learning prototype: fetch live bus fares from redBus, AbhiBus, IntrCity and zingbus, compare them in one list",
+  "description": "Learning prototype: fetch live bus fares from redBus, AbhiBus, IntrCity, zingbus and VRL Travels, compare them in one list",
   "engines": { "node": ">=20 <23" },
   "scripts": {
     "start": "node src/server.js",
