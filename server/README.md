@@ -18,10 +18,12 @@ IPs, or try to get around blocking.
 
 ## Run it
 
-Node 20 or newer, no dependencies.
+Node 20 or newer. One dependency, `undici` (the same HTTP client Node's own fetch uses), pinned
+to version 7 with HTTP/2 off: Node 26's built-in fetch talks HTTP/2 and redBus drops it.
 
 ```sh
 cd server
+npm install        # once
 npm start          # http://127.0.0.1:8080  (serves the web page and the API)
 npm test           # runs on saved responses, no network needed
 ```
