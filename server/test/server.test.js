@@ -201,6 +201,7 @@ test('VRL: request, price from its own fare split, route-page Book link', async 
   const u = new URL(volvo.bookUrl);
   assert.equal(u.origin + u.pathname, 'https://www.vrlbus.in/vrl-bus-from-bangalore-to-hubli');
   assert.equal(u.searchParams.get('utm_source'), 'buskaskyscanner');
+  assert.match(volvo.bookHint, /pick 20 Dec there, then the 09:00 bus/);
 });
 
 test('VRL: cities VRL doesn\'t serve make no call', async () => {

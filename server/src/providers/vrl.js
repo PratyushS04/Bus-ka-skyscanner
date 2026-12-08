@@ -94,6 +94,10 @@ function to24(s) {
   return `${String(h).padStart(2, '0')}:${m[2]}`;
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// '2026-12-20T22:15' -> '20 Dec'
+const dayMonth = (local) => `${Number(local.slice(8, 10))} ${MONTHS[Number(local.slice(5, 7)) - 1]}`;
+
 function durationFrom(text) {
   const m = /(\d+)\s*h\s*(\d+)\s*m/i.exec(text ?? '');
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
@@ -124,7 +128,9 @@ export function parseBus(b, bookUrl) {
     discountLabel: slot.strike > slot.rate ? `VRL's own sale price (was ₹${slot.strike.toLocaleString('en-IN')})` : null,
     price: finalPrice({ base: slot.base, ac, gst: slot.gst, gstKnown: true, fee: 0, feeKnown: false }),
     bookUrl,
-    bookHint: "Opens this route on VRL. VRL's site can't take the date from a link, so pick the date there.",
+    bookHint: departure
+      ? `Opens this route on VRL, which can't take the date from a link: pick ${dayMonth(departure)} there, then the ${departure.slice(11, 16)} bus.`
+      : "Opens this route on VRL. VRL's site can't take the date from a link, so pick the date there.",
     seatQuery: null,
     caveat: null,
   };
