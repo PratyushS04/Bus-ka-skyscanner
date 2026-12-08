@@ -115,6 +115,8 @@ test('same bus on both apps is merged and priced', async () => {
   assert.equal(vsr.offers.find((o) => o.provider === 'abhibus').price.exact, true);
   assert.equal(vsr.offers.find((o) => o.provider === 'redbus').price.exact, false);
   assert.equal(vsr.saving, 0);
+  // tie: the checkout-confirmed AbhiBus price is listed first
+  assert.equal(vsr.best.provider, 'abhibus');
 
   // LVP runs two buses (19:30 and 21:00); each matches its own twin.
   const lvp = r.buses.filter((b) => /LVP/.test(b.operator));
