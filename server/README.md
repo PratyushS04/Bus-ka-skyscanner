@@ -1,15 +1,15 @@
 # Server: live fare comparison (learning prototype)
 
 > **For learning only. Not for a public launch.** This server calls the private, undocumented
-> endpoints that redbus.in and abhibus.com use for their own search pages. They aren't offered to
+> endpoints that redbus.in, abhibus.com, intrcity.com and zingbus.com use for their own search pages. They aren't offered to
 > third parties, their terms don't permit this kind of reuse, and they can change or block us at
 > any time. The launch path is official partner access: redBus **SeatSeller**, **AbhiBus**
 > partner/affiliate access, and the operator platforms **ITS** and **Bitla** (see
 > [`phase0/outreach/`](../phase0/outreach/)). Swap each provider file for its partner API when
 > access comes through; the rest of the app stays the same.
 
-What it does: you search a route and date, it fetches redBus and AbhiBus results at the same
-time, matches the same bus across both apps, works out the final price on each, and returns one
+What it does: you search a route and date, it fetches redBus, AbhiBus, IntrCity and zingbus
+results at the same time, matches the same bus across both apps, works out the final price on each, and returns one
 list sorted cheapest first. "Book" opens that app's search for the route and date (the deep links
 from [`web/`](../web/README.md)).
 
@@ -38,6 +38,8 @@ are often refused by these sites.
 |---|---|---|
 | redBus | `POST https://www.redbus.in/rpw/api/searchResults?fromCity={id}&toCity={id}&DOJ={dd-MMM-yyyy}&limit=100&offset={n}&groupId=0&...` with body `{}` | 100 buses per page; we read at most 3 pages. State buses (KSRTC, TGSRTC...) come back as "groups"; each is one more call with `groupId={operatorId}` (at most 4). |
 | AbhiBus | `POST https://www.abhibus.com/buslist/v3/services`, header `x-app-name: nextgenweb`, body `{source, sourceid, destination, destinationid, jdate: yyyy-MM-dd, prd: 'mobile', version: '118', ...}` | One call returns every bus for the day. |
+| IntrCity (added 8 Dec) | `GET https://food1.railyatri.in/redbus/get-smart-bus-trips.json?source={id}&destination={id}&doj=dd-MM-yyyy&device_type_id=6&is_new_reduce_basefare=1&app_type=1&new_srp=true` | IntrCity runs on RailYatri's backend. One call. Each bus has `fareDetails` (base fare, GST, operator charge) and `multi_tier_data` (cheapest seater / sleeper / private sleeper). |
+| zingbus (added 8 Dec) | `GET https://www.zingbus.com/v1/search/zingbus/buses/?fromCity={Name}&toCity={Name}&tripDate=yyyy-MM-dd&isGdsAllowed=true&isFmcAllowed=true&demandSource=B2CWEB` | One call; the body is one JSON object per line. Only zingbus's own buses (its "marketplace" call came back empty on the routes tried). |
 
 Per bus (added 7 Dec 2026):
 
@@ -58,7 +60,7 @@ the app); the shapes above were read off the websites' network traffic.
 - **Cache:** results are kept 5 minutes per app, route and date. Two people searching the same
   route at the same moment share one fetch.
 - **Throttle:** one request at a time per site, at least 1 second apart. A search is about 4 to 6
-  redBus calls and 1 AbhiBus call, only when the cache is empty.
+  redBus calls and 1 call each to AbhiBus, IntrCity and zingbus, only when the cache is empty.
 - **Rate limit:** 40 requests a minute per visitor (searches plus seat-map taps). Seat maps are
   cached 2 minutes and fetched only when you tap a bus.
 - One ordinary desktop browser user agent. No cookies.
@@ -69,20 +71,33 @@ the app); the shapes above were read off the websites' network traffic.
 final = fare of the cheapest seat − offer the app gives without login + GST + convenience fee
 ```
 
-| Part | redBus | AbhiBus |
-|---|---|---|
-| Fare | lowest of `fareList` | lowest of `fares.fare` / `fareList` |
-| Offer (no login) | operator deals in `operatorOfferCampaign` that aren't marked `isLoggedIn` | `fare − offerPrice` (Flash Offer and auto-applied coupons such as `RETURN500W`) |
-| GST | 5% on AC buses, 0 on non-AC (**estimate**) | same (**estimate**; AbhiBus's seat layout shows `gst` = 5% of the seat fare, on top of it) |
-| Convenience fee | ₹0 on search (**estimate**) | ₹0 on search, zero-fee promo (**estimate**) |
+On 8 Dec 2026 each app was taken to its last page before payment (no login, nothing booked)
+and its "amount to pay" compared with this formula. Prices that match carry a **Checkout price**
+tag in the UI; the rest show "≈".
 
-Not counted: login-only deals, wallet cash (AbhiCash etc.) and coupon codes you'd have to type.
-Codes like redBus's `RAPIDOTRAVEL` have their own conditions; adding a "best typed coupon" is a
-next step. The UI marks estimates with ≈.
+| App | Offer counted | GST | Fee | Checked against checkout |
+|---|---|---|---|---|
+| AbhiBus | Flash Offer, `fares.discounts.edgeOffer` | 5% of the fare **before** the offer | none | **Exact.** ACLS Navigator, seat U11: ₹2,039 + ₹101.95 GST − ₹100 = ₹2,040.95, same as checkout. |
+| IntrCity | none for guests (the preselected "Savings Card" price needs a paid card) | as listed in `fareDetails` (5%) | `operatorServiceChargeAbsolute` (₹0 seen) | **Exact.** 23:45 bus, seat 6G: ₹1,249 + ₹62.45 = payable ₹1,311. |
+| zingbus | auto-applied code (EARLY, 20%) | 5% of the fare **after** the coupon, rounded | ₹49 + ₹9 GST | **Exact** on direct zingbus buses, from its checkout API on 3 buses (e.g. ₹2,899 − ₹580 + ₹116 + ₹58 = ₹2,493). Cab-connected trips use the same formula but stay "≈". |
+| redBus | operator deals not marked `isLoggedIn` | 5% on AC (**estimate**) | ₹0 in the seat layout (**estimate**) | **Not exact.** redBus says "Taxes will be added in the next step", and that step needs a name, age and phone and holds the seat, so we stop before it. |
+
+What changed on 8 Dec: AbhiBus's `fares.offerPrice` also subtracts a ₹50 "coFund" coupon
+(RETURN500W). Its checkout didn't apply that to a one-way ticket, so we now count only the Flash
+Offer. zingbus's own list looks cheaper than its checkout because it subtracts ₹75 to ₹100 of
+"zingprime" (a paid membership) and leaves out GST and the fee.
+
+Per seat: tapping "Show seater / sleeper prices" on an AbhiBus bus now also shows "pay from",
+the checkout price of the cheapest open seat of each type (its seat map has GST and the Flash
+Offer per seat).
+
+Not counted: login-only deals, wallet cash (AbhiCash, zingcash, IC Cash), paid memberships
+(zingprime, IntrCity Savings Card) and coupon codes you'd have to type.
 
 **State buses (RTC):** AbhiBus lists KSRTC/TGSRTC fares 15 to 30% below redBus for the same bus,
 non-AC too, so it isn't GST. Its seat layout has toll, levy and service-fee fields, so its checkout
-probably adds them. These rows show "≈" and a warning, and never claim a saving.
+probably adds them. TGSRTC seat maps failed to load on AbhiBus on 8 Dec ("Upstream service request
+failed"), so this is still unchecked. These rows show "≈" and a warning, and never claim a saving.
 
 ## Matching the same bus across apps
 
@@ -100,17 +115,19 @@ between the apps (for example "GR TRANS (GRT)" vs "GRT Trans", or November Trave
 
 ## Files
 
-- `src/providers/redbus.js`, `src/providers/abhibus.js`: fetch and parse one app.
+- `src/providers/redbus.js`, `abhibus.js`, `intrcity.js`, `zingbus.js`: fetch and parse one app.
 - `src/price.js`: final price. `src/match.js`: cross-app matching. `src/search.js`: runs both
   apps in parallel, caches, merges. `src/http.js`: throttled outbound requests. `src/server.js`:
   HTTP server.
 - `test/fixtures/`: trimmed real responses from 7 Dec 2026 (plus one made-up non-AC row, named
-  "Sample Non AC Travels").
+  "Sample Non AC Travels"), and IntrCity (Hyderabad → Bangalore) and zingbus (Delhi → Manali)
+  from 8 Dec 2026.
 
 ## Next steps
 
-1. Exact checkout price per seat type (the seat maps above already carry per-seat GST on AbhiBus).
-2. Best public coupon code per app.
-3. More apps: IntrCity, zingbus, and ITS/Bitla operator sites (VRL and others).
-4. Save every fetched fare (the "save from day 1" decision), which would also feed the Phase 0
+1. redBus tax: find a call that quotes GST before passenger details (or get it from SeatSeller).
+2. RTC fees on AbhiBus once its state-bus seat maps load again.
+3. Best public coupon code per app.
+4. More apps: ITS/Bitla operator sites (VRL and others).
+5. Save every fetched fare (the "save from day 1" decision), which would also feed the Phase 0
    gap numbers.
